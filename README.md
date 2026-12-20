@@ -1,173 +1,117 @@
-# RydeResolve
+<div align="center">
 
-**A prototype dispute-resolution dashboard for ride-hailing platforms.**
+# ⚖️ RydeResolve AI
+### Multi-Agent Ride-Hailing Dispute Resolution & Verification Dashboard
 
-RydeResolve loads synthetic dispute evidence, runs two advocate agents and a judge agent backed by the Groq API, and presents a structured recommendation with automatic human-review escalation when confidence is low.
+**Structured adversarial AI review with Rider Advocate, Driver Advocate, and Judge agents—plus automatic human escalation when confidence is low.**
 
-**[Try the live demo &rarr;](https://ryderesolve-ui.onrender.com)**
+<p>
+  <a href="https://ryderesolve-ui.onrender.com">
+    <img src="https://img.shields.io/badge/%F0%9F%9A%80_Live_Demo-0D1117?style=for-the-badge&labelColor=1F6FEB&color=58A6FF" alt="Live Demo" />
+  </a>
+</p>
 
-> The demo is hosted on Render Free. If the backend has been idle, the first request may take 30–60 seconds while the container wakes up.
+<p>
+  <img src="https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white" alt="FastAPI" />
+  <img src="https://img.shields.io/badge/React-20232A?style=for-the-badge&logo=react&logoColor=61DAFB" alt="React" />
+  <img src="https://img.shields.io/badge/Vite-646CFF?style=for-the-badge&logo=vite&logoColor=white" alt="Vite" />
+  <img src="https://img.shields.io/badge/Tailwind_CSS-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white" alt="Tailwind CSS" />
+  <img src="https://img.shields.io/badge/Groq_LLM-F55036?style=for-the-badge&logo=lightning&logoColor=white" alt="Groq LLM" />
+  <img src="https://img.shields.io/badge/Render-46E3B7?style=for-the-badge&logo=render&logoColor=0D1117" alt="Render" />
+</p>
 
----
+> 🌐 **Live Demo:** **[https://ryderesolve-ui.onrender.com](https://ryderesolve-ui.onrender.com)**  
+> *(Hosted on Render Free — if idle, the first request takes 30–60s while the backend wakes up.)*
 
-## What the prototype does
-
-- **Loads four synthetic dispute cases** with trip data, chat logs, GPS telemetry, and profile information.
-- **Runs three LLM agents sequentially** in the background: Rider Advocate, Driver Advocate, and Judge.
-- **Presents a recommendation** with decision, confidence, explanation, and escalation flag.
-- **Shows per-agent timing metadata** so you can see where review time is spent.
-- **Prevents duplicate reviews** of the same case and limits concurrency to one active review.
-
-The app **recommends** outcomes; it does **not** issue real refunds or bind a live platform.
-
----
-
-## Agent workflow
-
-1. **Rider Advocate** — builds the strongest fair case for the rider using only the provided evidence.
-2. **Driver Advocate** — builds the strongest fair case for the driver, acknowledging contrary evidence.
-3. **Judge** — weighs both arguments against the raw evidence and produces a decision, confidence score, and explanation.
-
-All agents are constrained to cite exact evidence field paths, never invent policy, and never use ratings or dispute history as credibility evidence. The judge validates its output against a strict JSON schema before returning.
+</div>
 
 ---
 
-## Supported dispute categories
+## 💡 How It Works in Simple Terms
 
-1. **Route deviation** — rider claims the driver took a longer route, inflating fare and duration.
-2. **No-show cancellation fee** — rider disputes a cancellation fee charged after the driver waited.
-3. **Cleaning fee dispute** — rider contests a post-trip cleaning fee; driver submitted a photo description.
-4. **Lost item** — rider reports a lost phone; GPS data shows the driver visited an unscheduled location after drop-off.
-
-All evidence, profiles, timestamps, and policy values are **synthetic** and for demonstration only.
+> Built for the **Tencent Hackathon**, **RydeResolve** takes messy ride-hailing disputes (**route deviations, cancellation fees, cleaning fees, and lost items**) and runs **3 specialized AI agents in order** instead of relying on a single unverified prompt:
+>
+> 1. **🙋 Rider Advocate** — reads the trip evidence and argues the strongest fair case for the passenger.
+> 2. **🚗 Driver Advocate** — reads the same evidence and argues the strongest fair case for the driver.
+> 3. **⚖️ Judge Agent** — weighs both arguments directly against raw GPS telemetry and chat logs, outputs a structured recommendation + confidence score, and **automatically escalates low-confidence cases (< 60%) to a human reviewer**.
 
 ---
 
-## Architecture
+## 🗺️ Multi-Agent Pipeline & Architecture
 
 ```mermaid
-graph LR
-    A[React Dashboard] -->|GET /api/cases| B[FastAPI Backend]
-    A -->|POST /reviews| B
-    A -->|Poll /reviews/{id}| B
-    B -->|1. rider_advocate| C[Groq API]
-    B -->|2. driver_advocate| C
-    B -->|3. judge_ruling| C
-    B -->|Result + timing| A
-```
-
-- **React + Vite + Tailwind** — loads cases, starts reviews, polls progress, renders evidence, advocate cards, and judge recommendations.
-- **FastAPI backend** — serves cases, runs agent reviews in daemon threads, enforces duplicate-prevention and concurrency limits, validates judge output.
-- **Three agents** — `rider_advocate`, `driver_advocate`, and `judge_ruling` in `agents/dispute_agents.py`.
-- **Groq API** — external LLM provider; timeout and bounded retries are configured in `call_groq`. The API key never leaves the server.
-
----
-
-## Local setup
-
-1. Install Python dependencies:
-
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-2. Install frontend dependencies:
-
-   ```bash
-   cd frontend
-   npm install
-   ```
-
-3. Create a `.env` file in the project root from the example:
-
-   ```bash
-   cp .env.example .env
-   ```
-
-   Edit `.env` and replace the placeholder with your key:
-
-   ```env
-   GROQ_API_KEY=your_groq_api_key_here
-   ```
-
-   The example file contains placeholders only. **Never commit a file with a real key.**
-
-4. Start the application (two terminals):
-
-   **Terminal 1 — Backend**
-   ```bash
-   uvicorn api:app --reload --port 8000
-   ```
-
-   **Terminal 2 — Frontend**
-   ```bash
-   cd frontend
-   npm run dev
-   ```
-
-   The Vite dev server proxies `/api` requests to `http://localhost:8000`. Open the URL shown by Vite (typically `http://localhost:5173`).
-
----
-
-## Streamlit backup
-
-To run the original Streamlit app independently:
-
-```bash
-streamlit run app.py
+flowchart LR
+    UI["🖥️ React + Tailwind Dashboard"] -->|"POST /reviews & Poll"| API["⚡ FastAPI Backend<br/>Concurrency Guard & Schema Validator"]
+    API --> A1["1️⃣ Rider Advocate<br/>Groq LLM"]
+    A1 --> A2["2️⃣ Driver Advocate<br/>Groq LLM"]
+    A2 --> A3["3️⃣ Judge Agent<br/>Evidence Weighing + Confidence"]
+    A3 -->|"Confidence >= 60%"| REC["✅ Structured Recommendation"]
+    A3 -->|"Confidence < 60%"| ESC["🚨 Escalate to Human Review"]
 ```
 
 ---
 
-## Running tests
+## 📂 Supported Synthetic Dispute Scenarios
 
-Backend tests use mocked agents — no live Groq calls are made:
+| Category | Dispute Scenario |
+| :--- | :--- |
+| **🗺️ Route Deviation** | Rider claims the driver took an unnecessarily long route, inflating fare and trip duration. |
+| **⏱️ No-Show Cancellation Fee** | Rider disputes a cancellation fee charged after the driver waited at pickup. |
+| **🧼 Cleaning Fee Dispute** | Rider contests a post-trip cleaning charge supported by a driver photo description. |
+| **📱 Lost Item** | Rider reports a missing phone while post-trip GPS telemetry shows an unscheduled stop. |
+
+> *All case evidence, profiles, timestamps, and policy thresholds are synthetic for demonstration. The app outputs advisory recommendations and never executes real refunds.*
+
+---
+
+## 🛡️ Guardrails & Validation
+
+- **Strict Evidence Grounding:** Every agent must cite exact evidence field paths and is prohibited from inventing policies or using historical star ratings as bias.
+- **Strict Judge Schema Validation:** The FastAPI backend validates every response (`decision` in `{UPHELD, REJECTED, PARTIAL, PARTIAL REFUND, ESCALATE, ESCALATE FOR HUMAN REVIEW}`, finite `0–100` confidence, non-empty explanation) before anything reaches the UI.
+- **Safe Concurrency & Latency Transparency:** Prevents duplicate reviews on the same case, caps active reviews cleanly, and displays per-agent timing metadata.
+- **Server-Side Secret Hygiene:** `GROQ_API_KEY` stays strictly on the backend and is never exposed to frontend bundles or API error payloads.
+
+---
+
+## ⚡ Quickstart (Local Development)
 
 ```bash
+# 1. Clone repo
+git clone https://github.com/arjun-singhal08/ryderesolve-ai.git
+cd ryderesolve-ai
+
+# 2. Install backend & frontend dependencies
+pip install -r requirements.txt
+cd frontend && npm install && cd ..
+
+# 3. Configure environment variable
+cp .env.example .env
+# Add GROQ_API_KEY=your_groq_api_key_here inside .env
+```
+
+Run in two terminals:
+
+```bash
+# Terminal 1 — FastAPI Backend (port 8000)
+uvicorn api:app --reload --port 8000
+
+# Terminal 2 — React + Vite Frontend (port 5173)
+cd frontend && npm run dev
+```
+
+*(Original Streamlit prototype can also be run via `streamlit run app.py`.)*
+
+### Tests & Verification
+```bash
+# Backend unit tests (mocked agents — no live API calls)
 python test_api.py
-```
 
-Frontend build and lint:
-
-```bash
-cd frontend
-npm run build
-npm run lint
+# Frontend build & lint
+cd frontend && npm run build && npm run lint
 ```
 
 ---
 
-## Judge output validation
-
-The backend validates every judge response before it reaches the UI:
-
-- Must be a JSON object.
-- `decision` must be one of: `UPHELD`, `REJECTED`, `PARTIAL`, `PARTIAL REFUND`, `ESCALATE`, `ESCALATE FOR HUMAN REVIEW`.
-- `explanation` must be a non-empty string.
-- `confidence` must parse to a finite number between 0 and 100.
-- NaN, infinity, null fields, and unknown decisions are rejected safely.
-- Confidence below 60 % triggers escalation and appends a human-review notice.
-- Invalid output never becomes a successful recommendation.
-
----
-
-## Limitations
-
-- **Synthetic data** — All cases, profiles, routes, and policy values are fabricated for demonstration. Thresholds such as the 60 % confidence limit are synthetic assumptions, not official Ryde policy.
-- **Model-reported confidence** — The confidence score is self-reported by the LLM and is not verified ground-truth accuracy.
-- **Recommendations only** — The app produces advisory outcomes. It does not process real payments or issue actual refunds.
-- **Render Free hosting** — The backend spins down after 15 minutes of inactivity. The first request may take 30–60 seconds to wake the container.
-- **Groq API limits** — Rate limits, token quotas, or transient provider errors can delay or fail a review. The UI shows retry status and elapsed time honestly.
-- **In-memory jobs** — Reviews are stored in a thread-safe in-memory dictionary. All jobs disappear on server restart. This prototype uses a single backend worker thread.
-- **Concurrency bound** — Maximum of 1 concurrent review. Additional requests receive HTTP 503.
-- **No persistent audit log** — Reviews are not written to disk or a database.
-- **Mobile drawer navigation** — A sheet-based drawer replaces the sidebar on narrow viewports. Desktop keeps the fixed sidebar.
-
----
-
-## Security notes
-
-- `GROQ_API_KEY` is loaded only on the server from the environment.
-- The key is never included in API responses, frontend code, the built JS bundle, browser storage, or URL parameters.
-- Raw provider exceptions are caught and replaced with safe, generic error messages before reaching the client.
-- If you find a secret committed to any tracked file, report the file path immediately and rotate the key.
+<div align="center">
+  <sub>Built by <a href="https://github.com/arjun-singhal08">Arjun Singhal</a> · Business AI Systems @ NUS</sub>
+</div>
