@@ -10,6 +10,7 @@
 # The Streamlit app (app.py) remains a working backup.
 # =============================================================================
 
+from collections import defaultdict
 import threading
 import time
 import uuid
@@ -17,7 +18,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Path, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from agents.dispute_agents import driver_advocate, judge_ruling, rider_advocate
@@ -35,9 +36,9 @@ FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:5173")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[FRONTEND_URL, "http://localhost:5173", "http://localhost:3000", "http://127.0.0.1:5173"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization"],
 )
 
 # -----------------------------------------------------------------------------
@@ -81,9 +82,16 @@ _active_workers: set[str] = set()
 _jobs: dict[str, dict[str, Any]] = {}
 _active_case_reviews: dict[int, str] = {}  # case_id -> review_id
 
-# In-memory hourly review counter. This is a demo guard, not a durable
-# spending guarantee: it resets to zero on every server restart.
+# In-memory hourly review counters (global + per-IP). Demo guards that reset on restart.
 _review_history: list[float] = []
+_ip_review_history: dict[str, list[float]] = defaultdict(list)
+
+
+def _get_client_ip(request: Request) -> str:
+    forwarded = request.headers.get("x-forwarded-for", "")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
 
 
 def _strip_internal_fields(case: dict) -> dict:
@@ -293,10 +301,15 @@ def get_cases() -> list[dict]:
 from fastapi.responses import JSONResponse
 
 @app.post("/api/cases/{case_id}/reviews")
-def start_review(case_id: int) -> Any:
+def start_review(
+    request: Request,
+    case_id: int = Path(..., ge=1, le=1000, description="Positive synthetic dispute case ID"),
+) -> Any:
     case = _find_case(case_id)
     if not case:
         raise HTTPException(status_code=404, detail="Case not found")
+
+    client_ip = _get_client_ip(request)
 
     with _jobs_lock:
         # Prevent duplicate active reviews of the same case.
@@ -309,14 +322,27 @@ def start_review(case_id: int) -> Any:
                     content={"detail": "Another case is being reviewed", "review_id": active_id}
                 )
 
-        # Hourly rate limiting — demo guard, resets on server restart.
+        # Hourly rate limiting (global + per-IP) — demo guards, reset on server restart.
         try:
             max_reviews_per_hour = int(os.environ.get("MAX_REVIEWS_PER_HOUR", 20))
         except ValueError:
             max_reviews_per_hour = 20
+        try:
+            max_reviews_per_ip = int(os.environ.get("MAX_REVIEWS_PER_IP_PER_HOUR", 10))
+        except ValueError:
+            max_reviews_per_ip = 10
 
         now = time.monotonic()
         _review_history[:] = [t for t in _review_history if now - t < 3600]
+        if not _review_history:
+            _ip_review_history.clear()
+        _ip_review_history[client_ip] = [t for t in _ip_review_history[client_ip] if now - t < 3600]
+
+        if len(_ip_review_history[client_ip]) >= max_reviews_per_ip:
+            raise HTTPException(
+                status_code=429,
+                detail=f"Rate limit reached ({max_reviews_per_ip} reviews/hour per caller). Please try again later."
+            )
 
         if len(_review_history) >= max_reviews_per_hour:
             raise HTTPException(
@@ -333,7 +359,7 @@ def start_review(case_id: int) -> Any:
             )
 
         review_id = str(uuid.uuid4())
-        now = datetime.now(timezone.utc).isoformat()
+        now_iso = datetime.now(timezone.utc).isoformat()
         job = {
             "review_id": review_id,
             "case_id": case_id,
@@ -343,11 +369,13 @@ def start_review(case_id: int) -> Any:
             "driver_case": None,
             "ruling": None,
             "error": None,
-            "created_at": now,
-            "started_at": now,
+            "created_at": now_iso,
+            "started_at": now_iso,
             "timings": {},
         }
-        _review_history.append(time.monotonic())
+        now_mono = time.monotonic()
+        _review_history.append(now_mono)
+        _ip_review_history[client_ip].append(now_mono)
         _jobs[review_id] = job
         _active_case_reviews[case_id] = review_id
         _active_workers.add(review_id)
